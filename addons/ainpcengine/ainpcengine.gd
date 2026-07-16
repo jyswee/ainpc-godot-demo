@@ -9,6 +9,17 @@ extends Node
 ##   client.setup("http://localhost:18542", "your-key", "my-game")
 ##   add_child(client)
 ##   var result = await client.say(npc_id, "player1", "Hello!", context)
+##
+## Error shape:
+##   Failed requests return { "error": String, "status": int } plus, when the
+##   server provides them, "code" and "payment_url". A 402 with
+##   code == "payment_required" means the studio has no active card yet —
+##   send the player/developer to payment_url to start the 7-day free trial
+##   ($0 today). The [signal payment_required] signal fires in that case too.
+
+## Emitted when the API returns 402 payment_required (trial paywall).
+## Add a card at payment_url to start the 7-day free trial ($0 today).
+signal payment_required(payment_url: String, message: String)
 
 var base_url: String
 var api_key: String
@@ -136,6 +147,15 @@ func npc_interaction(npc_id: String, other_npc_id: String, message: String, cont
 		"context": context
 	})
 
+# ── Voice (TTS) ───────────────────────────────────────────────────────
+
+## Generate spoken audio for NPC dialogue.
+## Returns { "audio": String (base64), "format": String, "voice": String,
+## "provider": String, "npcId": String, "npcName": String, "textLength": int }
+## or an error Dictionary (see error shape above). Requires a voice add-on.
+func speak(npc_id: String, text: String) -> Dictionary:
+	return await _post("/api/npcs/%s/speak" % npc_id, {"text": text})
+
 # ── Generation ────────────────────────────────────────────────────────
 
 func generate_npc(role: String = "", npc_name: String = "") -> Dictionary:
@@ -157,15 +177,16 @@ func generate_batch(count: int = 5, role: String = "") -> Dictionary:
 func get_stats() -> Dictionary:
 	return await _get("/api/stats")
 
+## Public endpoint — no API key required.
 func health() -> Dictionary:
-	return await _get("/api/health")
+	return await _get("/api/health", false)
 
 # ── HTTP Helpers ──────────────────────────────────────────────────────
 
-func _get(path: String) -> Variant:
+func _get(path: String, with_auth: bool = true) -> Variant:
 	var http := HTTPRequest.new()
 	add_child(http)
-	http.request(base_url + path, _headers(), HTTPClient.METHOD_GET)
+	http.request(base_url + path, _headers(with_auth), HTTPClient.METHOD_GET)
 	var result = await http.request_completed
 	http.queue_free()
 	return _parse_response(result)
@@ -196,21 +217,39 @@ func _delete(path: String) -> Variant:
 	http.queue_free()
 	return _parse_response(result)
 
-func _headers() -> PackedStringArray:
-	return PackedStringArray([
-		"Content-Type: application/json",
-		"x-api-key: %s" % api_key,
-		"x-game-id: %s" % game_id,
-	])
+func _headers(with_auth: bool = true) -> PackedStringArray:
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if with_auth:
+		headers.append("x-api-key: %s" % api_key)
+		headers.append("x-game-id: %s" % game_id)
+	return headers
 
 func _parse_response(result: Array) -> Variant:
 	var response_code: int = result[1]
 	var body: PackedByteArray = result[3]
 	var text := body.get_string_from_utf8()
-	if text == "":
-		return {}
-	var parsed = JSON.parse_string(text)
+	var parsed = null
+	if text != "":
+		parsed = JSON.parse_string(text)
+		if parsed == null:
+			push_error("AINPCEngine: Failed to parse response (HTTP %d): %s" % [response_code, text])
+			return {"error": "Failed to parse response", "status": response_code}
+	if response_code >= 400:
+		var err := {
+			"error": "HTTP %d" % response_code,
+			"status": response_code,
+		}
+		if parsed is Dictionary:
+			if parsed.has("error"):
+				err["error"] = parsed["error"]
+			if parsed.has("code"):
+				err["code"] = parsed["code"]
+			if parsed.has("paymentUrl"):
+				err["payment_url"] = parsed["paymentUrl"]
+		if response_code == 402 and err.get("code", "") == "payment_required":
+			payment_required.emit(err.get("payment_url", ""), err["error"])
+		push_error("AINPCEngine: Request failed (HTTP %d): %s" % [response_code, err["error"]])
+		return err
 	if parsed == null:
-		push_error("AINPCEngine: Failed to parse response: %s" % text)
 		return {}
 	return parsed

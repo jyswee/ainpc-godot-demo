@@ -16,7 +16,7 @@ func _ready() -> void:
 
 func _check_connection() -> void:
 	var health = await client.health()
-	if health and health.has("status") and health["status"] == "healthy":
+	if health and health.has("status") and health["status"] in ["ok", "healthy"]:
 		is_connected = true
 		print("[AINPCEngine] Connected to API")
 	else:
