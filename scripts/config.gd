@@ -1,6 +1,7 @@
 extends RefCounted
 class_name Config
 
-const API_URL := "http://localhost:16745"
-const API_KEY := "dev-api-key-change-me"
+# Put your own API key here (Studio -> API Keys at https://ainpcengine.com)
+const API_URL := "https://ainpcengine.com"
+const API_KEY := "npk_your_api_key"
 const GAME_ID := "ainpc-godot-demo"

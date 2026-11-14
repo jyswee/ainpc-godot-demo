@@ -35,6 +35,11 @@ static func create_npc_request(
 		req["inventory"] = inventory
 	return req
 
+## The context is a plain Dictionary: after building it you can also set
+## "playerName" (what the NPC calls the player), "situation" (one line on what
+## is happening right now), "style" (how to answer this turn) and "language"
+## (a BCP-47 tag such as "fr"; when unset the NPC speaks the language its
+## persona implies).
 static func game_context(
 	location: String = "",
 	time_of_day: String = "",

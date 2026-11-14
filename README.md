@@ -58,20 +58,19 @@ Real terminal sessions, real dashboard — no mockups. Click any card to watch.
 - **Dynamic personalities** — traits, moods, daily schedules, secrets; NPCs stay in character
 - **Full game-event coverage** — dialogue, combat, trade, and quest events through one API
 - **AI persona generation** — generate a complete NPC (backstory, traits, speech style) from a role
-- **NPC voice (TTS)** — give any NPC a voice via the speak endpoint
 - **REST + WebSocket** — request/response or realtime streaming, your choice
 - **Agent-native** — 49 MCP tools; coding agents can create and manage NPCs end-to-end
 - **SDKs for every engine** — Unity, Unreal, Godot, Rust, Node.js, plus a CLI
 
 ## Pricing
 
-Plans from **$29/mo** with a **7-day free trial** ($0 today). [See pricing →](https://ainpcengine.com/pricing)
+Plans from **$29/mo**. [See pricing →](https://ainpcengine.com/pricing)
 
 ## Quick Start (Godot 4)
 
 ### 1. Get an API key
 
-Sign up at [ainpcengine.com](https://ainpcengine.com) (7-day free trial, $0 today) and grab an `npk_` API key from Studio Dashboard → API Keys — or let a coding agent do it: `npm i -g ainpc-cli && ainpc signup "My Studio" --email you@studio.com --password ********`.
+Sign up at [ainpcengine.com](https://ainpcengine.com), pick a plan (the first month is paid at signup; there is no free trial) and create an `npk_` API key in Studio → API Keys — or let a coding agent do it: `npm i -g ainpc-cli && ainpc signup "My Studio" --email you@studio.com --password ********`.
 
 ### 2. Clone this demo
 
