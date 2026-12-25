@@ -29,7 +29,7 @@ extends Node
 ##   signup. Send the developer to payment_url to finish signing up or
 ##   resubscribe. The [signal payment_required] signal fires in that case too.
 
-const SDK_VERSION := "1.3.0"
+const SDK_VERSION := "1.4.0"
 
 ## Emitted when the API returns 402 payment_required (no active subscription).
 ## Finish signing up or resubscribe at payment_url.
@@ -69,6 +69,78 @@ func update_npc(npc_id: String, updates: Dictionary) -> Dictionary:
 ## Returns true when the NPC was deleted.
 func delete_npc(npc_id: String) -> bool:
 	return not is_error(await _api_delete("/api/npcs/%s" % npc_id.uri_encode()))
+
+# ── NPC Memory ────────────────────────────────────────────────────────
+
+## Reset what one NPC remembers. See [method reset_memory].
+func reset_npc_memory(npc_id: String) -> Dictionary:
+	return await _reset_memory([npc_id], "")
+
+## Reset what every NPC of the game remembers. See [method reset_memory].
+func reset_all_memory(forgotten_at: String = "") -> Dictionary:
+	return await _reset_memory(null, forgotten_at)
+
+## Reset what these NPCs remember. They forget every player, every turn so far,
+## and their mood and state; they keep who they are (name, persona, schedule,
+## psychology, beliefs, knowledge). Cannot be undone. Not counted as interactions.
+##
+## A large reset takes several requests; this sends them and returns when it is
+## finished: { "forgottenAt": String, "npcs": int, "erased": { "relationships":
+## int, "states": int, "moods": int }, "remaining": Array, "unknown": Array,
+## "done": bool }, or an error Dictionary. "unknown" lists ids that are not NPCs
+## of this game. If "done" is false the reset stopped making progress: call
+## again with the ids in "remaining" and its "forgottenAt" to finish it from
+## the same moment.
+func reset_memory(npc_ids: Array, forgotten_at: String = "") -> Dictionary:
+	return await _reset_memory(npc_ids, forgotten_at)
+
+func _reset_memory(npc_ids: Variant, forgotten_at: String) -> Dictionary:
+	var total := {"forgottenAt": forgotten_at, "npcs": 0, "erased": {"relationships": 0, "states": 0, "moods": 0}, "remaining": [], "unknown": [], "done": true}
+	var batches: Array = [null]
+	if npc_ids != null:
+		var seen := {}
+		for id in npc_ids:
+			seen[id] = true
+		var ids: Array = seen.keys()
+		# One request may name up to 2,000 NPCs; smaller batches answer sooner.
+		batches = [ids] if ids.is_empty() else []
+		for i in range(0, ids.size(), 500):
+			batches.append(ids.slice(i, i + 500))
+	for b in batches.size():
+		var left = batches[b]
+		var before := -1
+		var stuck := 0
+		var cleared := 0
+		while true:
+			var body := {"all": true} if left == null else {"npcIds": left}
+			if total.forgottenAt != "":
+				body["forgottenAt"] = total.forgottenAt
+			var d = await _api_post("/api/npcs/memory/purge", body)
+			if is_error(d):
+				return d
+			if total.forgottenAt == "":
+				total.forgottenAt = d.forgottenAt
+			total.unknown.append_array(d.unknown)
+			for k in total.erased:
+				total.erased[k] += int(d.erased[k])
+			# A repeat for the whole game walks it again, so its count replaces the last one.
+			cleared = int(d.npcs) if left == null else cleared + int(d.npcs)
+			if d.done:
+				break
+			var still: Array = d.remaining
+			stuck = 0 if before < 0 or still.size() < before else stuck + 1
+			before = still.size()
+			if stuck >= 3:
+				total.npcs += cleared
+				total.remaining = still.duplicate()
+				for later in batches.slice(b + 1):
+					total.remaining.append_array(later)
+				total.done = false
+				return total
+			if left != null:
+				left = still
+		total.npcs += cleared
+	return total
 
 ## Roles an NPC can have: an Array of Strings, or an error Dictionary.
 func get_roles() -> Variant:
