@@ -29,7 +29,7 @@ extends Node
 ##   signup. Send the developer to payment_url to finish signing up or
 ##   resubscribe. The [signal payment_required] signal fires in that case too.
 
-const SDK_VERSION := "1.4.0"
+const SDK_VERSION := "1.5.0"
 
 ## Emitted when the API returns 402 payment_required (no active subscription).
 ## Finish signing up or resubscribe at payment_url.
@@ -141,6 +141,39 @@ func _reset_memory(npc_ids: Variant, forgotten_at: String) -> Dictionary:
 				left = still
 		total.npcs += cleared
 	return total
+
+## What an NPC remembers, read without a turn (a turn would change it):
+## { "npcId": String, "players": [ { "playerId", "trust", "standing", "metAt",
+## "lastInteraction", "interactions", "debts", "recentEvents", "notes" } ] }.
+## Give player_id for one player ("players" is then empty if the NPC remembers
+## nothing of them). Not counted as an interaction.
+func get_npc_memory(npc_id: String, player_id: String = "") -> Dictionary:
+	var q := "" if player_id == "" else "?playerId=%s" % player_id.uri_encode()
+	return await _api_get("/api/npcs/%s/memory%s" % [npc_id.uri_encode(), q])
+
+## One NPC forgets one player (what it thought of them and every exchange with
+## them) and keeps everything else. It remembers the player again from their
+## next turn. Cannot be undone. Returns { "npcId", "playerId", "forgottenAt",
+## "erased": { "relationships": int }, "done": true }, or an error Dictionary.
+func forget_player(npc_id: String, player_id: String) -> Dictionary:
+	return await _api_delete("/api/npcs/%s/memory?playerId=%s" % [npc_id.uri_encode(), player_id.uri_encode()])
+
+# ── World facts ───────────────────────────────────────────────────────
+
+## The game's world facts: { "facts": [ { "key", "value" } ], "max": int }.
+## Every NPC of the game is given every fact on every turn.
+func get_world_facts() -> Dictionary:
+	return await _api_get("/api/world/facts")
+
+## Set or change a world fact (up to 10 per game, 300 characters each; a key is
+## up to 64 letters, digits, _ - or .). A new fact on a full game returns an
+## error Dictionary with code "world_facts_full".
+func set_world_fact(key: String, value: String) -> Dictionary:
+	return await _send(HTTPClient.METHOD_PUT, "/api/world/facts/%s" % key.uri_encode(), {"value": value})
+
+## Remove a world fact (code "fact_not_found" if there is none).
+func remove_world_fact(key: String) -> Dictionary:
+	return await _api_delete("/api/world/facts/%s" % key.uri_encode())
 
 ## Roles an NPC can have: an Array of Strings, or an error Dictionary.
 func get_roles() -> Variant:
